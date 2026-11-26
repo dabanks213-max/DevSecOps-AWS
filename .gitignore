@@ -1,0 +1,33 @@
+# Never commit secrets — rotate immediately if one is ever pushed
+.env
+.env.*
+*.pem
+*.key
+*_rsa
+*_ed25519
+credentials
+secrets.*
+*.secret
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Dependencies / build output
+node_modules/
+dist/
+build/
+__pycache__/
+*.log
+
+# AWS / IaC — never commit credentials, state or local overrides
+.aws/
+*.tfstate
+*.tfstate.*
+.terraform/
+packaged*.yaml
+samconfig.toml
+# raw command output can contain account IDs; commit redacted screenshots instead
+*_output.txt

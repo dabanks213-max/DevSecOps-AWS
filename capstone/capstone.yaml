@@ -1,0 +1,407 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Module 5 capstone - a private, keyless, internet-free app server.
+  Private subnets with NO NAT gateway; Systems Manager, Secrets Manager and
+  CloudFormation reached through VPC endpoints; S3 through a free gateway
+  endpoint; IMDSv2-only instance with a least-privilege role; a generated
+  secret; an encrypted, HTTPS-only bucket; and alerts via SNS.
+
+# ---------------------------------------------------------------------------
+# PARAMETERS - inputs you choose when you create (or update) the stack
+# ---------------------------------------------------------------------------
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Email address for alerts (you must confirm the SNS subscription)
+
+  NameSuffix:
+    Type: String
+    Description: Short unique suffix for globally unique names, e.g. your initials + digits (lowercase, numbers, hyphens)
+    AllowedPattern: "^[a-z0-9-]{3,20}$"
+
+  DataVersion:
+    Type: String
+    Default: v1
+    AllowedValues: [v1, v2]
+    Description: Part of the bucket name. Changing it in a change set shows a REPLACEMENT (Phase 5).
+
+  CpuAlarmThreshold:
+    Type: Number
+    Default: 70
+    Description: CPU % that triggers the alarm. Changing it shows a safe in-place MODIFY (Phase 5).
+
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t2.micro]
+
+  LatestAmiId:
+    # A public SSM parameter that always holds the newest Amazon Linux 2023 AMI
+    # for the Region - no hard-coded AMI IDs.
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  # -------------------------------------------------------------------------
+  # NETWORK - a VPC with two private subnets and NO route to the internet
+  # -------------------------------------------------------------------------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.50.0.0/16
+      EnableDnsSupport: true      # both required for interface endpoints'
+      EnableDnsHostnames: true    # private DNS names to resolve
+      Tags: [{ Key: Name, Value: cap5-vpc }]
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.50.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: cap5-private-a }]
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.50.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: cap5-private-b }]
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: cap5-private-rt }]
+      # Note what is NOT here: no 0.0.0.0/0 route. No IGW, no NAT.
+
+  PrivateSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetB
+      RouteTableId: !Ref PrivateRouteTable
+
+  # -------------------------------------------------------------------------
+  # SECURITY GROUPS
+  # -------------------------------------------------------------------------
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: App instance - no inbound at all (Session Manager connects outbound)
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: cap5-app-sg }]
+      # No SecurityGroupIngress. Phase 4 adds one by hand to cause drift.
+
+  EndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Interface endpoints - HTTPS from inside the VPC only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 10.50.0.0/16
+      Tags: [{ Key: Name, Value: cap5-endpoint-sg }]
+
+  # -------------------------------------------------------------------------
+  # VPC ENDPOINTS - private paths to AWS services instead of a NAT gateway.
+  # Interface endpoints cost about $0.01/hour each, per AZ. To keep the lab
+  # cheap they live in ONE subnet; production would use one per AZ.
+  # -------------------------------------------------------------------------
+  SsmEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssm
+      VpcId: !Ref Vpc
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  SsmMessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssmmessages
+      VpcId: !Ref Vpc
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  Ec2MessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ec2messages
+      VpcId: !Ref Vpc
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  SecretsManagerEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.secretsmanager
+      VpcId: !Ref Vpc
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  CloudFormationEndpoint:
+    # cfn-signal on the instance has to reach CloudFormation to say "ready".
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.cloudformation
+      VpcId: !Ref Vpc
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  S3GatewayEndpoint:
+    # Free. Adds a prefix-list route to the route table. Also how the
+    # instance reaches the Amazon Linux package repos (hosted in S3).
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Gateway
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcId: !Ref Vpc
+      RouteTableIds: [!Ref PrivateRouteTable]
+
+  # -------------------------------------------------------------------------
+  # DATA - an encrypted, versioned, private, HTTPS-only bucket (Lesson 5.4)
+  # -------------------------------------------------------------------------
+  DataBucket:
+    Type: AWS::S3::Bucket
+    # Delete so cleanup is one click. In production you'd often use Retain.
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub cap5-data-${NameSuffix}-${DataVersion}
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+
+  DataBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt DataBucket.Arn
+              - !Sub "${DataBucket.Arn}/*"
+            Condition:
+              Bool: { "aws:SecureTransport": "false" }
+
+  # -------------------------------------------------------------------------
+  # SECRET - generated by AWS; the password never appears in this template
+  # -------------------------------------------------------------------------
+  AppDbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub cap5/app/db-${NameSuffix}
+      Description: Demo database credentials for the capstone app
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"appuser"}'
+        GenerateStringKey: password
+        PasswordLength: 24
+        ExcludePunctuation: true
+
+  # -------------------------------------------------------------------------
+  # IDENTITY - least-privilege instance role (Lesson 5.1)
+  # -------------------------------------------------------------------------
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Capstone app instance role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: cap5-app-least-privilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadThisSecretOnly
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AppDbSecret
+              - Sid: ListThisBucketOnly
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt DataBucket.Arn
+              - Sid: ReadWriteObjectsInThisBucket
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "${DataBucket.Arn}/*"
+
+  AppInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref AppRole]
+
+  # -------------------------------------------------------------------------
+  # COMPUTE - IMDSv2-only instance; CloudFormation waits for its signal
+  # -------------------------------------------------------------------------
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile:
+          Arn: !GetAtt AppInstanceProfile.Arn
+        SecurityGroupIds: [!Ref AppSecurityGroup]
+        MetadataOptions:
+          HttpTokens: required          # IMDSv2 only (your Linux 2.1 lesson)
+          HttpPutResponseHopLimit: 1
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - { Key: Name, Value: cap5-app }
+              - { Key: Role, Value: app }   # Run Command targets this tag
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            # Runs once at first boot. Any failure -> RC=1 -> stack rolls back.
+            RC=0
+            dnf install -y aws-cfn-bootstrap || RC=1
+            echo "Provisioned by CloudFormation stack ${AWS::StackName}" > /etc/motd || RC=1
+            /opt/aws/bin/cfn-signal -e $RC \
+              --stack ${AWS::StackName} --resource AppInstance --region ${AWS::Region}
+
+  AppInstance:
+    Type: AWS::EC2::Instance
+    # The endpoints must exist before the instance boots, or cfn-signal
+    # (and Session Manager) have no way out of the VPC.
+    DependsOn:
+      - CloudFormationEndpoint
+      - SsmEndpoint
+      - SsmMessagesEndpoint
+      - Ec2MessagesEndpoint
+      - S3GatewayEndpoint
+      - PrivateSubnetARouteAssoc
+    CreationPolicy:
+      ResourceSignal:
+        Count: 1
+        Timeout: PT15M
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      LaunchTemplate:
+        LaunchTemplateId: !Ref AppLaunchTemplate
+        Version: !GetAtt AppLaunchTemplate.LatestVersionNumber
+
+  # -------------------------------------------------------------------------
+  # DETECTION - SNS topic, a CPU alarm, and an instance-state event rule
+  # -------------------------------------------------------------------------
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: cap5-alerts
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  AlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref AlertTopic]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowEventBridgeAndCloudWatch
+            Effect: Allow
+            Principal:
+              Service: [events.amazonaws.com, cloudwatch.amazonaws.com]
+            Action: sns:Publish
+            Resource: !Ref AlertTopic
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" }
+
+  CpuHighAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: cap5-cpu-high
+      AlarmDescription: App instance CPU is high
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref AppInstance
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: !Ref CpuAlarmThreshold
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  InstanceStateRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: cap5-instance-state
+      Description: Email when the app instance stops or terminates
+      State: ENABLED
+      EventPattern:
+        source: [aws.ec2]
+        detail-type: [EC2 Instance State-change Notification]
+        detail:
+          state: [stopped, terminated]
+          instance-id: [!Ref AppInstance]
+      Targets:
+        - Id: alert-topic
+          Arn: !Ref AlertTopic
+          InputTransformer:
+            # Turns the raw JSON event into a readable sentence.
+            InputPathsMap:
+              instance: $.detail.instance-id
+              state: $.detail.state
+            InputTemplate: '"Capstone instance <instance> is now <state>."'
+
+# ---------------------------------------------------------------------------
+# OUTPUTS - values you'll need during the lab
+# ---------------------------------------------------------------------------
+Outputs:
+  InstanceId:
+    Value: !Ref AppInstance
+  BucketName:
+    Value: !Ref DataBucket
+  SecretName:
+    Value: !Sub cap5/app/db-${NameSuffix}
+  VpcId:
+    Value: !Ref Vpc
+    Export:
+      Name: !Sub ${AWS::StackName}-VpcId

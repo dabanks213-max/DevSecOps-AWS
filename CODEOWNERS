@@ -1,0 +1,9 @@
+# CODEOWNERS — maps paths to required reviewers (separation of duties).
+# Solo, I own everything; the file demonstrates the control.
+# On a team, infrastructure templates would require platform + security review.
+
+*                 @dabanks213-max
+
+# Example of path-scoped review on a real team:
+# /capstone/*.yaml   @platform-team @security-team
+# /.github/          @security-team
