@@ -24,3 +24,71 @@
 
 ## 🔐 Security habits
 - Redacted the account ID and IAM username from the HTTP-denied screenshot, and blacked out the presigned URL's access key, token and signature (expired, but still credentials).
+
+## 📸 Evidence
+
+Screenshots in lab order (account ID, username, email, IP and credentials redacted).
+
+**Versioning delete marker**
+
+![Versioning delete marker](screenshots/01-versioning-delete-marker.png)
+
+**Versions with timestamps**
+
+![Versions with timestamps](screenshots/02-versions-with-timestamps.png)
+
+**Remove delete marker**
+
+![Remove delete marker](screenshots/03-remove-delete-marker.png)
+
+**Storage class uploads**
+
+![Storage class uploads](screenshots/04-storage-class-uploads.png)
+
+**Storage classes table**
+
+![Storage classes table](screenshots/05-storage-classes-table.png)
+
+**Lifecycle delete marker note**
+
+![Lifecycle delete marker note](screenshots/06-lifecycle-delete-marker-note.png)
+
+**Lifecycle timeline**
+
+![Lifecycle timeline](screenshots/07-lifecycle-timeline.png)
+
+**Lifecycle rule enabled**
+
+![Lifecycle rule enabled](screenshots/08-lifecycle-rule-enabled.png)
+
+**Presign url**
+
+![Presign url](screenshots/09-presign-url.png)
+
+**Presigned download**
+
+![Presigned download](screenshots/10-presigned-download.png)
+
+**Unsigned access denied**
+
+![Unsigned access denied](screenshots/11-unsigned-access-denied.png)
+
+**Presigned expired**
+
+![Presigned expired](screenshots/12-presigned-expired.png)
+
+**Http before policy**
+
+![Http before policy](screenshots/13-http-before-policy.png)
+
+**Http denied https ok**
+
+![Http denied https ok](screenshots/14-http-denied-https-ok.png)
+
+**Object lock settings**
+
+![Object lock settings](screenshots/15-object-lock-settings.png)
+
+**Object lock delete refused**
+
+![Object lock delete refused](screenshots/16-object-lock-delete-refused.png)

@@ -15,7 +15,19 @@ Deployed stack `cap5` from `capstone.yaml` (83 events). Timeline:
 
 The `CreationPolicy` made CloudFormation hold `AppInstance` in CREATE_IN_PROGRESS until the instance's user data ran `cfn-signal`. So "complete" means the server actually finished setting itself up, not just that EC2 launched it. The signal reached CloudFormation through the `cloudformation` VPC endpoint, because the subnet has no internet route.
 
-Screenshots: `01-stack-create-complete.png`, `02-success-signal.png`, `03-stack-outputs.png`
+**Evidence**:
+
+**Stack create complete**
+
+![Stack create complete](screenshots/01-stack-create-complete.png)
+
+**Success signal**
+
+![Success signal](screenshots/02-success-signal.png)
+
+**Stack outputs**
+
+![Stack outputs](screenshots/03-stack-outputs.png)
 
 ## Phase 2 — Shell with no internet
 - `cap5-app` has **no public IPv4 address** and no Elastic IP.
@@ -23,7 +35,19 @@ Screenshots: `01-stack-create-complete.png`, `02-success-signal.png`, `03-stack-
 - Session Manager still connected. The SSM agent reached Systems Manager through the three interface endpoints (`ssm`, `ssmmessages`, `ec2messages`), over HTTPS to the endpoint security group, with no NAT, no IGW and no inbound rules.
 - Proof: `curl -s -m 5 https://checkip.amazonaws.com` timed out → `NO INTERNET (expected)`. In the mid-module lab the same command printed the NAT's public IP.
 
-Screenshots: `04-instance-no-public-ip.png`, `05-route-table-no-default-route.png`, `06-session-manager-no-internet.png`
+**Evidence**:
+
+**Instance no public ip**
+
+![Instance no public ip](screenshots/04-instance-no-public-ip.png)
+
+**Route table no default route**
+
+![Route table no default route](screenshots/05-route-table-no-default-route.png)
+
+**Session manager no internet**
+
+![Session manager no internet](screenshots/06-session-manager-no-internet.png)
 
 **Troubleshooting: `/etc/motd` was empty.** The user data wrote "Provisioned by CloudFormation stack cap5" to `/etc/motd`, but `cat` showed nothing.
 - `ls -l /etc/motd` → it's a **symlink** to `/var/lib/update-motd/motd`. On Amazon Linux, the `update-motd` service generates that file, so it replaced what my script wrote. The write worked; the system overwrote it.
@@ -31,7 +55,11 @@ Screenshots: `04-instance-no-public-ip.png`, `05-route-table-no-default-route.pn
 - Bonus proof: `dnf` downloaded the Amazon Linux repo metadata (72 MB/s) with **no internet**. The repos are hosted in S3, so the traffic went through the free S3 gateway endpoint.
 - Lesson: check `/var/log/cloud-init-output.log` first when bootstrapping looks wrong, and don't write custom banners straight to `/etc/motd` on Amazon Linux (use a script in `/etc/update-motd.d/` instead).
 
-Screenshot: `07-motd-symlink-cloud-init-log.png`
+**Evidence**:
+
+**Motd symlink cloud init log**
+
+![Motd symlink cloud init log](screenshots/07-motd-symlink-cloud-init-log.png)
 
 ## Phase 3 — Secret and bucket
 **Allowed** (everything went through VPC endpoints, with no internet):
@@ -46,7 +74,11 @@ Both errors say *"because no identity-based policy allows"*: an **implicit deny*
 
 I printed only the username because it proves the role can read the secret without exposing the password. The same reason I didn't screenshot the IMDS credentials in the mid-module lab.
 
-Screenshot: `08-secret-bucket-least-privilege.png` (account ID redacted)
+**Evidence** (account ID redacted):
+
+**Secret bucket least privilege**
+
+![Secret bucket least privilege](screenshots/08-secret-bucket-least-privilege.png)
 
 ## Phase 4 — Run Command and Patch Manager
 **Run Command (`AWS-RunShellScript`), targeted by tag `Role = app`:** 1 target, 1 completed, 0 errors. Output: hostname `ip-10-50-11-131`, up 37 min, Amazon Linux 2023. No SSH, no open port, no interactive session: the command went out through Systems Manager, and the result came back through the console. With 500 instances tagged `Role = app`, the same run would hit all of them, with rate control and error thresholds.
@@ -61,7 +93,67 @@ Screenshot: `08-secret-bucket-least-privilege.png` (account ID redacted)
 - **Patch baseline = WHAT.** The approval rules decide which patches count (classification, severity, auto-approve delay, plus explicit approve/reject lists).
 - **Maintenance window = WHEN.** It's a scheduled slot (for example, the second Sunday of each month, 2–4 AM) that runs `AWS-RunPatchBaseline` with **Install** against the targets, so patching and any reboots happen during approved downtime. (Today I used **Scan**, which only reports. **Install** with the default `RebootIfNeeded` can reboot the server, which is why it belongs in a window.)
 
-Screenshots: `09`–`23` (Run Command, patch scan steps, compliance dashboard and report, Fleet Manager patch list)
+**Evidence**:
+
+**Run command document**
+
+![Run command document](screenshots/09-run-command-document.png)
+
+**Run command tag target**
+
+![Run command tag target](screenshots/10-run-command-tag-target.png)
+
+**Run command success**
+
+![Run command success](screenshots/11-run-command-success.png)
+
+**Run command output**
+
+![Run command output](screenshots/12-run-command-output.png)
+
+**Patch baseline document**
+
+![Patch baseline document](screenshots/13-patch-baseline-document.png)
+
+**Patch scan parameters**
+
+![Patch scan parameters](screenshots/14-patch-scan-parameters.png)
+
+**Patch scan tag target**
+
+![Patch scan tag target](screenshots/15-patch-scan-tag-target.png)
+
+**Patch scan in progress**
+
+![Patch scan in progress](screenshots/16-patch-scan-in-progress.png)
+
+**Patch scan success**
+
+![Patch scan success](screenshots/17-patch-scan-success.png)
+
+**Patch step1 windows skipped**
+
+![Patch step1 windows skipped](screenshots/18-patch-step1-windows-skipped.png)
+
+**Patch step2 linux**
+
+![Patch step2 linux](screenshots/19-patch-step2-linux.png)
+
+**Patch step3 macos skipped**
+
+![Patch step3 macos skipped](screenshots/20-patch-step3-macos-skipped.png)
+
+**Patch dashboard**
+
+![Patch dashboard](screenshots/21-patch-dashboard.png)
+
+**Patch compliance report**
+
+![Patch compliance report](screenshots/22-patch-compliance-report.png)
+
+**Fleet manager patches**
+
+![Fleet manager patches](screenshots/23-fleet-manager-patches.png)
 
 ## Phase 5 — Drift
 **Attempt 1: drift detection missed it.** I added SSH (port 22, my IP) to `cap5-AppSecurityGroup-…` in the console. Detect drift → still **IN_SYNC**. The template never sets `SecurityGroupIngress` on that group, and CloudFormation only checks properties **explicitly set in the template**, so the open SSH rule was invisible to it. **Drift detection isn't a security control**: catching "port 22 open" no matter how it was created is AWS Config's job (for example, the `restricted-ssh` rule). I removed the rule by hand, because CloudFormation didn't know it existed.
@@ -74,7 +166,35 @@ Screenshots: `09`–`23` (Run Command, patch scan steps, compliance dashboard an
 
 **Where the change should have been made:** if the team really needed the SSH rule, it should be added to the CloudFormation template, then deployed through a change set (reviewed first, ideally as a Git pull request), so the template stays the single source of truth and the change is reviewed and recorded.
 
-Screenshots: `24`–`25` (attempt 1, missed), `26`–`30` (attempt 2: drifted, diff, back in sync). My IP and account ID are redacted.
+**Evidence**:
+
+**Ssh rule added app sg**
+
+![Ssh rule added app sg](screenshots/24-ssh-rule-added-app-sg.png)
+
+**Drift still in sync**
+
+![Drift still in sync](screenshots/25-drift-still-in-sync.png)
+
+**Ssh rule added endpoint sg**
+
+![Ssh rule added endpoint sg](screenshots/26-ssh-rule-added-endpoint-sg.png)
+
+**Stack drifted**
+
+![Stack drifted](screenshots/27-stack-drifted.png)
+
+**Endpoint sg modified**
+
+![Endpoint sg modified](screenshots/28-endpoint-sg-modified.png)
+
+**Drift details diff**
+
+![Drift details diff](screenshots/29-drift-details-diff.png)
+
+**Back in sync**
+
+![Back in sync](screenshots/30-back-in-sync.png)
 
 ## Phase 6 — Change sets
 **6a. Safe change, executed:** `CpuAlarmThreshold` 70 → 80. The change set showed **1 change**: `CpuHighAlarm`, **Modify**, **Replacement: False**. I executed it → `CpuHighAlarm` UPDATE_COMPLETE → stack **UPDATE_COMPLETE** (19:11). Nothing else was touched.
@@ -89,14 +209,46 @@ I **deleted this change set (and every other unexecuted change set) without exec
 
 **Which setting would protect the data:** set the bucket to **Retain** instead of Delete, so the old bucket and its data stay when the stack replaces it. Precisely: **`UpdateReplacePolicy: Retain`** covers replacement during an *update* (this case), and **`DeletionPolicy: Retain`** covers the stack being *deleted* or the resource being removed from the template. The template sets both to Delete so the lab cleans up in one click; in production, data stores usually get both set to Retain. Retain doesn't move the data, though: the stack would point at the new, empty bucket, the old bucket would no longer be managed by the stack, and the data would have to be copied over.
 
-Screenshots: `31`–`36`
+**Evidence**:
+
+**Changeset threshold params**
+
+![Changeset threshold params](screenshots/31-changeset-threshold-params.png)
+
+**Changeset modify no replacement**
+
+![Changeset modify no replacement](screenshots/32-changeset-modify-no-replacement.png)
+
+**Update complete**
+
+![Update complete](screenshots/33-update-complete.png)
+
+**Changeset dataversion params**
+
+![Changeset dataversion params](screenshots/34-changeset-dataversion-params.png)
+
+**Changeset replacement true**
+
+![Changeset replacement true](screenshots/35-changeset-replacement-true.png)
+
+**Validation bucket not empty**
+
+![Validation bucket not empty](screenshots/36-validation-bucket-not-empty.png)
 
 ## Phase 7 — Alert
 Stopped `cap5-app` → the SNS email arrived as one readable sentence: **"Capstone instance i-0c6f03011162bd0d8 is now stopped."**
 
 In Lab 5.5 the same kind of alert arrived as the raw event JSON. Here, the EventBridge rule's **input transformer** pulled two fields out of the event (`$.detail.instance-id` → `<instance>`, `$.detail.state` → `<state>`) and dropped them into a template sentence before sending it to SNS. The rule's pattern also matched **only this instance** (`instance-id: [!Ref AppInstance]`) and only `stopped` or `terminated`, so other instances in the account don't trigger it. (The quotation marks in the email come from the template string being sent as JSON text.)
 
-Screenshots: `37-instance-stopped.png`, `38-readable-stop-alert.png` (email address not shown)
+**Evidence** (email address not shown):
+
+**Instance stopped**
+
+![Instance stopped](screenshots/37-instance-stopped.png)
+
+**Readable stop alert**
+
+![Readable stop alert](screenshots/38-readable-stop-alert.png)
 
 ## Phase 8 — Teardown
 1. Emptied `cap5-data-db15615-v1` (all versions), because CloudFormation can't delete a bucket with objects in it (the same warning from Phase 6).
@@ -105,7 +257,19 @@ Screenshots: `37-instance-stopped.png`, `38-readable-stop-alert.png` (email addr
 
 Compared with the mid-module lab's 7-step manual cleanup (NAT first, then the Elastic IP, and so on), this was two steps: empty the bucket, delete the stack.
 
-Screenshots: `39-stack-delete-in-progress.png`, `40-stack-delete-complete.png`, `41-secrets-list-empty.png`
+**Evidence**:
+
+**Stack delete in progress**
+
+![Stack delete in progress](screenshots/39-stack-delete-in-progress.png)
+
+**Stack delete complete**
+
+![Stack delete complete](screenshots/40-stack-delete-complete.png)
+
+**Secrets list empty**
+
+![Secrets list empty](screenshots/41-secrets-list-empty.png)
 
 ## Reflection
 

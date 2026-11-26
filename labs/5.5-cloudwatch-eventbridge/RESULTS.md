@@ -25,3 +25,111 @@
 
 ## 🔐 Security habits
 - Redacted the account ID, email, IAM username, **home IP address** and the temporary access key from the CloudTrail screenshot.
+
+## 📸 Evidence
+
+Screenshots in lab order (account ID, username, email, IP and credentials redacted).
+
+**Sns topic confirmed**
+
+![Sns topic confirmed](screenshots/01-sns-topic-confirmed.png)
+
+**Role created**
+
+![Role created](screenshots/02-role-created.png)
+
+**Instance running**
+
+![Instance running](screenshots/03-instance-running.png)
+
+**Agent installed**
+
+![Agent installed](screenshots/04-agent-installed.png)
+
+**Log file permissions**
+
+![Log file permissions](screenshots/05-log-file-permissions.png)
+
+**Agent config**
+
+![Agent config](screenshots/06-agent-config.png)
+
+**Agent started status**
+
+![Agent started status](screenshots/07-agent-started-status.png)
+
+**Cwagent mem metric**
+
+![Cwagent mem metric](screenshots/08-cwagent-mem-metric.png)
+
+**Disk used metric**
+
+![Disk used metric](screenshots/09-disk-used-metric.png)
+
+**Memory alarm preview**
+
+![Memory alarm preview](screenshots/10-memory-alarm-preview.png)
+
+**Memory alarm conditions actions**
+
+![Memory alarm conditions actions](screenshots/11-memory-alarm-conditions-actions.png)
+
+**Memory alarm ok**
+
+![Memory alarm ok](screenshots/12-memory-alarm-ok.png)
+
+**Memory alarm in alarm**
+
+![Memory alarm in alarm](screenshots/13-memory-alarm-in-alarm.png)
+
+**Memory freed**
+
+![Memory freed](screenshots/14-memory-freed.png)
+
+**Memory alarm back to ok**
+
+![Memory alarm back to ok](screenshots/15-memory-alarm-back-to-ok.png)
+
+**Log events arrived**
+
+![Log events arrived](screenshots/16-log-events-arrived.png)
+
+**Log group retention**
+
+![Log group retention](screenshots/17-log-group-retention.png)
+
+**Metric filter test**
+
+![Metric filter test](screenshots/18-metric-filter-test.png)
+
+**Metric filter review**
+
+![Metric filter review](screenshots/19-metric-filter-review.png)
+
+**App errors in alarm**
+
+![App errors in alarm](screenshots/20-app-errors-in-alarm.png)
+
+**Logs insights errors per minute**
+
+![Logs insights errors per minute](screenshots/21-logs-insights-errors-per-minute.png)
+
+**Logs insights record detail**
+
+![Logs insights record detail](screenshots/22-logs-insights-record-detail.png)
+
+**Eventbridge rule pattern**
+
+![Eventbridge rule pattern](screenshots/23-eventbridge-rule-pattern.png)
+
+**Eventbridge rule enabled**
+
+![Eventbridge rule enabled](screenshots/24-eventbridge-rule-enabled.png)
+
+**Cloudtrail stopinstances**
+
+![Cloudtrail stopinstances](screenshots/25-cloudtrail-stopinstances.png)
+
+**Sns stopped email**
+
+![Sns stopped email](screenshots/26-sns-stopped-email.png)

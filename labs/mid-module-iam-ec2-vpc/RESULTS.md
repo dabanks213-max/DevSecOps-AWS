@@ -23,3 +23,131 @@
 ## 🔐 Security habits
 - I didn't screenshot the IMDS credentials JSON; only the `Code`/`Type`/`Expiration` lines matter as proof.
 - I deleted the NAT gateway and released its Elastic IP first during cleanup, because those are what bill by the hour.
+
+## 📸 Evidence
+
+Screenshots in lab order (account ID, username, email, IP and credentials redacted).
+
+**Vpc settings**
+
+![Vpc settings](screenshots/01-vpc-settings.png)
+
+**Subnets**
+
+![Subnets](screenshots/02-subnets.png)
+
+**Igw attached**
+
+![Igw attached](screenshots/03-igw-attached.png)
+
+**Public rt local only**
+
+![Public rt local only](screenshots/04-public-rt-local-only.png)
+
+**Public rt add igw route**
+
+![Public rt add igw route](screenshots/05-public-rt-add-igw-route.png)
+
+**Private rt details**
+
+![Private rt details](screenshots/06-private-rt-details.png)
+
+**Private rt associations**
+
+![Private rt associations](screenshots/07-private-rt-associations.png)
+
+**Resource map first layout**
+
+![Resource map first layout](screenshots/08-resource-map-first-layout.png)
+
+**S3 upload**
+
+![S3 upload](screenshots/09-s3-upload.png)
+
+**S3 upload succeeded**
+
+![S3 upload succeeded](screenshots/10-s3-upload-succeeded.png)
+
+**Role ssm policy**
+
+![Role ssm policy](screenshots/11-role-ssm-policy.png)
+
+**Role created**
+
+![Role created](screenshots/12-role-created.png)
+
+**Inline s3 read policy**
+
+![Inline s3 read policy](screenshots/13-inline-s3-read-policy.png)
+
+**Public instance running**
+
+![Public instance running](screenshots/14-public-instance-running.png)
+
+**Public session manager connected**
+
+![Public session manager connected](screenshots/15-public-session-manager-connected.png)
+
+**Least privilege tests**
+
+![Least privilege tests](screenshots/16-least-privilege-tests.png)
+
+**Putobject denied**
+
+![Putobject denied](screenshots/17-putobject-denied.png)
+
+**Role three policies**
+
+![Role three policies](screenshots/18-role-three-policies.png)
+
+**Deny secret policy**
+
+![Deny secret policy](screenshots/19-deny-secret-policy.png)
+
+**Explicit deny 403**
+
+![Explicit deny 403](screenshots/20-explicit-deny-403.png)
+
+**Private instance launched**
+
+![Private instance launched](screenshots/21-private-instance-launched.png)
+
+**Resource map paired azs**
+
+![Resource map paired azs](screenshots/22-resource-map-paired-azs.png)
+
+**Private not connected timeout**
+
+![Private not connected timeout](screenshots/23-private-not-connected-timeout.png)
+
+**Private not connected**
+
+![Private not connected](screenshots/24-private-not-connected.png)
+
+**Create nat gateway**
+
+![Create nat gateway](screenshots/25-create-nat-gateway.png)
+
+**Nat available**
+
+![Nat available](screenshots/26-nat-available.png)
+
+**Private rt nat route**
+
+![Private rt nat route](screenshots/27-private-rt-nat-route.png)
+
+**Private session manager connected**
+
+![Private session manager connected](screenshots/28-private-session-manager-connected.png)
+
+**S3 gateway endpoint**
+
+![S3 gateway endpoint](screenshots/29-s3-gateway-endpoint.png)
+
+**Private rt endpoint route**
+
+![Private rt endpoint route](screenshots/30-private-rt-endpoint-route.png)
+
+**Checkip nat ip and s3**
+
+![Checkip nat ip and s3](screenshots/31-checkip-nat-ip-and-s3.png)
